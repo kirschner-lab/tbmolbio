@@ -1,0 +1,17 @@
+Package: tbmolbio
+Title: Example Analysis of Tuberculosis PBMC Microarray Data
+Version: 0.0.0.9000
+Authors@R:
+    person("Pariksheet", "Nanda", , "pan79@pitt.edu", role = c("aut", "cre"))
+Description: Data exploration of publicly available data using Biocondutor.
+License: Apache License (>= 2)
+Encoding: UTF-8
+Roxygen: list(markdown = TRUE)
+RoxygenNote: 7.3.2
+Suggests:
+    DESeq2,
+    dplyr,
+    GEOquery,
+    R.cache,
+    rmarkdown,
+    tidyr

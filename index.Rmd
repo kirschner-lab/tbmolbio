@@ -1,0 +1,129 @@
+# Example molecular biological analysis of tuberculosis PBMC microarray data
+
+## One time setup
+
+This example uses pubicly available data from
+[GSE62525](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE62525)
+because I don't have access to the dataset from the South African
+Tuberculosis Vaccine Initiative (SATVI).
+
+To run the analysis you can run these R commands:
+
+```{r install-deps-for-analysis, eval = FALSE}
+require_ <- function(pkg) {
+  if (! require(pkg, character.only = TRUE)) {
+    install.packages(pkg)
+    require(pkg, character.only = TRUE)
+  }
+}
+invisible(sapply(c("BiocManager", "remotes"), require_))
+options(repos = BiocManager::repositories())
+## Install dependencies including "Suggests" to build the document.
+remotes::install_deps(dependencies = TRUE, quiet = TRUE)
+
+BiocManager::valid()
+```
+
+## Build
+
+Now you can build the document with:
+
+```{r build, eval = FALSE}
+rmarkdown::render("index.Rmd")
+```
+
+## Preprocessing
+
+```{r library-imports, message = FALSE}
+## Load non-Bioconductor packages to minimize conflicts.
+library(R.cache)  # getCacheRootPath
+library(dplyr)
+library(tidyr)
+library(forcats)
+library(stringr)
+## Load Bioconductor packages.
+options(download.file.method.GEOquery = "auto")
+options(GEOquery.inmemory.gpl = FALSE)
+library(GEOquery) # getGEO
+library(DESeq2)
+```
+
+### Download data
+
+```{r download-data}
+geos <- c("GSE62525", "GPL19137")
+dirs_geo <- file.path(getCacheRootPath(), geos)
+for (dir in dirs_geo) {
+  dir.exists(dirs_geo)
+  if (! dir.exists(dir)) {
+    dir.create(dir, mode = "0755")
+  }
+}
+gse <- getGEO(geos[1], destdir = dirs_geo[1])[[1]]
+gpl <- getGEO(geos[2], destdir = dirs_geo[2])
+
+gse_meta_all <-
+  pData(gse) |>
+  as_tibble()
+
+gse_meta <-
+  gse_meta_all |>
+  dplyr::select(2, 1) |>
+  separate_wider_delim(
+    title,
+    delim = "_",
+    names = c(NA, "state", "patient", "replicate")) |>
+  print(n = Inf)
+```
+
+## Analysis
+
+### Differential gene expression
+
+```{r dge}
+## design <-
+##   gse_meta |>
+##   dplyr::select(-geo_accession) |>
+##   dplyr::mutate(across(everything(), function(x) {
+##     fct(x) |>
+##       as.integer()
+##   }))
+
+## fit <- limma::lmFit(gse, design)
+
+## Unusual microarray with integer values instead of floating point
+## intensities.
+exprs(gse)[1:5, 1:5]
+
+min <- min(exprs(gse))
+gse_offset <- gse
+## Offset negative numbers
+exprs(gse_offset) <- exprs(gse) - min
+rse <- as(gse_offset, "RangedSummarizedExperiment")
+colData(rse) <-
+  cbind(colData(rse),
+        gse_meta |>
+          dplyr::select(-1) |>
+          dplyr::mutate(
+            state = str_replace_all(state, " ", "_"),
+            across(everything(), fct)) |>
+          print(n = Inf))
+
+dds <- DESeqDataSet(rse, ~ state)
+dds <- collapseReplicates(dds, gse_meta$patient)
+dds <- DESeq(dds)
+
+(res_lat_ctl <- results(dds, contrast = c("state", "latent_TB", "healthy")))
+(res_act_ctl <- results(dds, contrast = c("state", "active_TB", "healthy")))
+(res_act_lat <- results(dds, contrast = c("state", "active_TB", "latent_TB")))
+
+plotMA(res_act_lat)
+
+plotCounts(dds, gene = which.min(res_act_lat$padj), intgroup = "state")
+```
+
+## Session information
+
+```{r session-info}
+sessionInfo()
+```
